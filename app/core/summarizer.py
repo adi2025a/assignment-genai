@@ -1,5 +1,5 @@
 """
-Turns extracted paper text into a summary via Grok.
+Turns extracted paper text into a summary via Gemini.
 
 For now this just truncates long papers to fit comfortably in context.
 Step 3 (text_splitter.py + vector_store.py) will replace the truncation

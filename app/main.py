@@ -9,12 +9,13 @@ import streamlit as st
 from config import APP_TITLE, MAX_CHARS_PREVIEW
 from core.pdf_loader import extract_text_from_pdf, get_pdf_metadata
 from core.summarizer import summarize_paper
-from core.llm_client import GrokAPIError
+from core.qa_engine import ask_question
+from core.llm_client import GeminiAPIError
 
 
 def init_session_state():
     defaults = {
-        "grok_api_key": "",
+        "gemini_api_key": "",
         "pdf_text": "",
         "pdf_name": "",
         "num_pages": 0,
@@ -30,12 +31,12 @@ def render_sidebar():
     with st.sidebar:
         st.header("Settings")
         api_key = st.text_input(
-            "Grok API Key",
+            "Gemini API Key",
             type="password",
-            value=st.session_state.grok_api_key,
-            help="Get your key from https://console.x.ai",
+            value=st.session_state.gemini_api_key,
+            help="Get your key from https://aistudio.google.com/apikey",
         )
-        st.session_state.grok_api_key = api_key
+        st.session_state.gemini_api_key = api_key
 
         st.divider()
         st.header("Upload Paper")
@@ -66,8 +67,8 @@ def handle_upload(uploaded_file):
 def render_main():
     st.title(APP_TITLE)
 
-    if not st.session_state.grok_api_key:
-        st.info("Enter your Grok API key in the sidebar to get started.")
+    if not st.session_state.gemini_api_key:
+        st.info("Enter your Gemini API key in the sidebar to get started.")
         return
 
     if not st.session_state.pdf_text:
@@ -88,12 +89,12 @@ def render_main():
     st.subheader("Summary")
 
     if st.button("Generate Summary", type="primary"):
-        with st.spinner("Asking Grok to summarize the paper..."):
+        with st.spinner("Asking Gemini to summarize the paper..."):
             try:
                 st.session_state.summary = summarize_paper(
-                    st.session_state.grok_api_key, st.session_state.pdf_text
+                    st.session_state.gemini_api_key, st.session_state.pdf_text
                 )
-            except GrokAPIError as e:
+            except GeminiAPIError as e:
                 st.error(f"Summarization failed: {e}")
 
     if st.session_state.summary:
@@ -101,7 +102,30 @@ def render_main():
 
     st.divider()
     st.subheader("Chat")
-    st.caption("Coming in the next step 🚧")
+
+    for turn in st.session_state.chat_history:
+        with st.chat_message(turn["role"]):
+            st.markdown(turn["content"])
+
+    question = st.chat_input("Ask a question about this paper...")
+    if question:
+        st.session_state.chat_history.append({"role": "user", "content": question})
+        with st.chat_message("user"):
+            st.markdown(question)
+
+        with st.chat_message("assistant"):
+            with st.spinner("Thinking..."):
+                try:
+                    answer = ask_question(
+                        st.session_state.gemini_api_key,
+                        st.session_state.pdf_text,
+                        st.session_state.chat_history[:-1],  # history before this question
+                        question,
+                    )
+                    st.markdown(answer)
+                    st.session_state.chat_history.append({"role": "assistant", "content": answer})
+                except GeminiAPIError as e:
+                    st.error(f"Chat failed: {e}")
 
 
 def main():
