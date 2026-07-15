@@ -7,7 +7,9 @@ Summarization and chat get wired in in later steps.
 import streamlit as st
 
 from config import APP_TITLE, MAX_CHARS_PREVIEW
-from app.core.pdf_loader import extract_text_from_pdf, get_pdf_metadata
+from core.pdf_loader import extract_text_from_pdf, get_pdf_metadata
+from core.summarizer import summarize_paper
+from core.llm_client import GrokAPIError
 
 
 def init_session_state():
@@ -17,6 +19,7 @@ def init_session_state():
         "pdf_name": "",
         "num_pages": 0,
         "chat_history": [],   # will hold {"role": ..., "content": ...} later
+        "summary": "",
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -57,6 +60,7 @@ def handle_upload(uploaded_file):
     st.session_state.pdf_name = uploaded_file.name
     st.session_state.num_pages = meta["num_pages"]
     st.session_state.chat_history = []  # reset chat when a new doc is loaded
+    st.session_state.summary = ""
 
 
 def render_main():
@@ -81,7 +85,22 @@ def render_main():
         st.text(preview + ("..." if len(st.session_state.pdf_text) > MAX_CHARS_PREVIEW else ""))
 
     st.divider()
-    st.subheader("Summarization & Chat")
+    st.subheader("Summary")
+
+    if st.button("Generate Summary", type="primary"):
+        with st.spinner("Asking Grok to summarize the paper..."):
+            try:
+                st.session_state.summary = summarize_paper(
+                    st.session_state.grok_api_key, st.session_state.pdf_text
+                )
+            except GrokAPIError as e:
+                st.error(f"Summarization failed: {e}")
+
+    if st.session_state.summary:
+        st.markdown(st.session_state.summary)
+
+    st.divider()
+    st.subheader("Chat")
     st.caption("Coming in the next step 🚧")
 
 
